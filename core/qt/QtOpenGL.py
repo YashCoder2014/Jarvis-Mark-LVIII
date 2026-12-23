@@ -1,3 +1,16 @@
-version https://git-lfs.github.com/spec/v1
-oid sha256:cb81fb97bbd174499008e46e7e54b4b68febb10ed2471f7c2118ddf82ffb49fb
-size 505
+"""QtOpenGL from whichever binding core/qt chose. See core/qt/__init__.py.
+"""
+from core.qt import BINDING as _BINDING
+
+# Spelled out rather than imported by name at runtime, so a compiler that
+# follows imports (Nuitka) sees which Qt modules the app needs.
+if _BINDING == "PySide6":
+    from PySide6 import QtOpenGL as _real
+else:
+    from PyQt6 import QtOpenGL as _real
+
+__all__ = [n for n in dir(_real) if not n.startswith("_")]
+
+
+def __getattr__(name):
+    return getattr(_real, name)
