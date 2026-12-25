@@ -1,0 +1,54 @@
+name: Build JARVIS Mark LVIII (Linux x64)
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+jobs:
+  build-linux-x64:
+    runs-on: ubuntu-22.04
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install build dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install pyinstaller pillow
+          if [ -f requirements.txt ]; then
+            pip install -r requirements.txt
+          fi
+
+      - name: Prepare Linux icon from config/jarvis.ico
+        run: |
+          mkdir -p build_assets
+          python -c "from PIL import Image; im = Image.open('config/jarvis.ico'); im.save('build_assets/jarvis.png')"
+
+      - name: Build binary with PyInstaller
+        run: |
+          ENTRY="agent.py"
+          if [ ! -f "$ENTRY" ]; then
+            ENTRY=$(find . -maxdepth 2 -name "agent.py" | head -n 1)
+          fi
+          pyinstaller --noconfirm --onefile \
+            --name "Jarvis_Setup_Mark_LVIII" \
+            --icon "build_assets/jarvis.png" \
+            "$ENTRY"
+
+      - name: Upload Linux x64 artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Jarvis_Setup_Mark_LVIII-linux-x64
+          path: dist/Jarvis_Setup_Mark_LVIII
+          if-no-files-other-than-artifact: true
