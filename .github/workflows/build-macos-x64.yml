@@ -44,13 +44,13 @@ jobs:
           python-version: "3.11"
           architecture: "x64"
 
-      - name: Cache pip packages (x64 v2)
+      - name: Cache pip packages (x64 v3)
         uses: actions/cache@v4
         with:
           path: ~/Library/Caches/pip
-          key: macos-x64-pip-v2-${{ runner.os }}-${{ hashFiles('requirements.txt') }}
+          key: macos-x64-pip-v3-${{ runner.os }}-${{ hashFiles('requirements.txt') }}
           restore-keys: |
-            macos-x64-pip-v2-${{ runner.os }}-
+            macos-x64-pip-v3-${{ runner.os }}-
 
       - name: Install macOS system libraries (x86_64 Homebrew)
         run: |
@@ -78,21 +78,36 @@ jobs:
           arch -x86_64 python -m pip install opencv-python || arch -x86_64 python -m pip install opencv-python-headless
 
           if [ -f requirements.txt ]; then
-            grep -vE '^(pywin32|winshell|pypiwin32|wmi|pyobjc|dmgbuild|opencv-python)([=<>!~]|$)' requirements.txt > /tmp/reqs-macos-x64.txt || true
+            grep -vE '^(pywin32|winshell|pypiwin32|wmi|pyobjc|dmgbuild|opencv-python|cryptography|cffi)([=<>!~]|$)' requirements.txt > /tmp/reqs-macos-x64.txt || true
             if [ -s /tmp/reqs-macos-x64.txt ]; then
               arch -x86_64 python -m pip install -r /tmp/reqs-macos-x64.txt || true
             fi
           fi
 
-          # Ensure cryptography (and cffi) are strictly x86_64 binaries
-          arch -x86_64 python -m pip uninstall -y cryptography || true
-          arch -x86_64 python -m pip install --force-reinstall --no-cache-dir cryptography
+          # Force x86_64 wheels for cryptography & cffi
+          arch -x86_64 python -m pip uninstall -y cryptography cffi || true
+          arch -x86_64 python -m pip install --no-cache-dir --force-reinstall \
+            --platform macosx_11_0_x86_64 \
+            --implementation cp \
+            --python-version 311 \
+            --abi cp311 \
+            --only-binary=:all: \
+            cryptography cffi || \
+          arch -x86_64 python -m pip install --no-cache-dir --force-reinstall \
+            --platform macosx_12_0_x86_64 \
+            --implementation cp \
+            --python-version 311 \
+            --abi cp311 \
+            --only-binary=:all: \
+            cryptography cffi
 
           RUST_SO=$(find .venv-x64 -name "_rust.abi3.so" | head -n 1 || true)
           if [ -n "$RUST_SO" ]; then
             echo "Checking arch for: $RUST_SO"
             file "$RUST_SO"
-            lipo -archs "$RUST_SO"
+            ARCHS=$(lipo -archs "$RUST_SO")
+            echo "Detected archs: $ARCHS"
+            echo "$ARCHS" | grep -q "x86_64"
           fi
 
       - name: Prepare macOS icon (.icns) from config/jarvis.ico
