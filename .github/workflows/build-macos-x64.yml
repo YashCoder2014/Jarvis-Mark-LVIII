@@ -46,13 +46,13 @@ jobs:
           python-version: "3.11"
           architecture: "x64"
 
-      - name: Cache pip packages (x64 v4)
+      - name: Cache pip packages (x64 v5)
         uses: actions/cache@v4
         with:
           path: ~/Library/Caches/pip
-          key: macos-x64-pip-v4-${{ runner.os }}-${{ hashFiles('requirements.txt') }}
+          key: macos-x64-pip-v5-${{ runner.os }}-${{ hashFiles('requirements.txt') }}
           restore-keys: |
-            macos-x64-pip-v4-${{ runner.os }}-
+            macos-x64-pip-v5-${{ runner.os }}-
 
       - name: Install macOS system libraries (x86_64 Homebrew)
         run: |
@@ -89,22 +89,18 @@ jobs:
             fi
           fi
 
-          # Force x86_64 wheels for cryptography & cffi
+          # Install prebuilt x86_64 wheels for cffi & cryptography (no Rust source build)
           arch -x86_64 python -m pip uninstall -y cryptography cffi || true
-          arch -x86_64 python -m pip install --no-cache-dir --force-reinstall \
+          arch -x86_64 python -m pip install --no-cache-dir --force-reinstall --only-binary=:all: \
+            cffi cryptography || \
+          arch -x86_64 python -m pip install --no-cache-dir --force-reinstall --only-binary=:all: \
             --platform macosx_11_0_x86_64 \
             --implementation cp \
             --python-version 311 \
-            --abi cp311 \
-            --only-binary=:all: \
-            cryptography cffi || \
-          arch -x86_64 python -m pip install --no-cache-dir --force-reinstall \
-            --platform macosx_12_0_x86_64 \
-            --implementation cp \
-            --python-version 311 \
-            --abi cp311 \
-            --only-binary=:all: \
-            cryptography cffi
+            --abi abi3 \
+            cryptography || \
+          arch -x86_64 python -m pip install --no-cache-dir --force-reinstall --only-binary=:all: \
+            "cryptography<51"
 
       - name: Check .venv-x64 binaries for non-x86_64 architectures
         run: |
@@ -224,4 +220,3 @@ jobs:
         with:
           name: JARVIS_Mark_LVIII-macos-x64
           path: JARVIS_Mark_LVIII-macos-x64.dmg
-          
