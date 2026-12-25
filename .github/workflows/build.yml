@@ -33,9 +33,13 @@ jobs:
       - name: Install Python dependencies
         run: |
           python -m pip install --upgrade pip
-          pip install pyinstaller pillow
+          pip install pyinstaller pillow \
+            PyQt6 sounddevice numpy google-genai \
+            opencv-python mss psutil python-docx \
+            python-pptx openpyxl pandas
           if [ -f requirements.txt ]; then
-            pip install -r requirements.txt
+            grep -vE '^(pywin32|winshell|pypiwin32|wmi)([=<>!~]|$)' requirements.txt > /tmp/reqs-linux.txt || true
+            pip install -r /tmp/reqs-linux.txt || pip install --no-deps -r /tmp/reqs-linux.txt || true
           fi
 
       - name: Prepare Linux icon from config/jarvis.ico
