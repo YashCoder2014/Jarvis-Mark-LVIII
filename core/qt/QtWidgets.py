@@ -1,16 +1,3 @@
-"""QtWidgets from whichever binding core/qt chose. See core/qt/__init__.py.
-"""
-from core.qt import BINDING as _BINDING
-
-# Spelled out rather than imported by name at runtime, so a compiler that
-# follows imports (Nuitka) sees which Qt modules the app needs.
-if _BINDING == "PySide6":
-    from PySide6 import QtWidgets as _real
-else:
-    from PyQt6 import QtWidgets as _real
-
-__all__ = [n for n in dir(_real) if not n.startswith("_")]
-
-
-def __getattr__(name):
-    return getattr(_real, name)
+version https://git-lfs.github.com/spec/v1
+oid sha256:755d31b63197ecf4a524aae7b36e4c245c699bb07791d18c14027a53fe0983ab
+size 508

@@ -1,20 +1,3 @@
-# Additive patch for main.py (do NOT replace your full main.py — add these lines)
-#
-# 1. Inside JarvisLive.__init__ (after self._proactive = ProactiveEngine()):
-#        self.pilot_active = False
-#
-# 2. Inside JarvisLive._execute_tool, in the plugin_registry branch:
-#        if self._plugin_registry.has(name):
-#            if name == "pilot_agent":
-#                act = str(args.get("action") or "").strip().lower()
-#                if act in ("start", "step"):
-#                    self.pilot_active = True
-#                elif act == "stop":
-#                    self.pilot_active = False
-#            r = await loop.run_in_executor(
-#                None,
-#                lambda: self._plugin_registry.run(name, args, player=self.ui, session_memory=None)
-#            )
-#            result = r or "Done."
-#
-# Note: plugins/pilot_agent.py is auto-discovered at startup by core.plugin_loader.discover_plugins.
+version https://git-lfs.github.com/spec/v1
+oid sha256:4c65584a6f60674813614e14d09d367b90d7d3babd576e5604157fa53966b95e
+size 919
