@@ -44,14 +44,13 @@ jobs:
           python-version: "3.11"
           architecture: "x64"
 
-      - name: Cache pip packages (x64)
+      - name: Cache pip packages (x64 v2)
         uses: actions/cache@v4
         with:
           path: ~/Library/Caches/pip
-          key: macos-x64-pip-${{ runner.os }}-${{ hashFiles('requirements.txt') }}
+          key: macos-x64-pip-v2-${{ runner.os }}-${{ hashFiles('requirements.txt') }}
           restore-keys: |
-            macos-x64-pip-${{ runner.os }}-
-            macos-x64-pip-
+            macos-x64-pip-v2-${{ runner.os }}-
 
       - name: Install macOS system libraries (x86_64 Homebrew)
         run: |
@@ -72,17 +71,28 @@ jobs:
           source .venv-x64/bin/activate
 
           arch -x86_64 python -m pip install --upgrade pip wheel setuptools
-          arch -x86_64 pip install pyinstaller pillow \
+          arch -x86_64 python -m pip install pyinstaller pillow \
             PyQt6 sounddevice numpy google-genai \
             mss psutil python-docx python-pptx openpyxl pandas
 
-          arch -x86_64 pip install opencv-python || arch -x86_64 pip install opencv-python-headless
+          arch -x86_64 python -m pip install opencv-python || arch -x86_64 python -m pip install opencv-python-headless
 
           if [ -f requirements.txt ]; then
             grep -vE '^(pywin32|winshell|pypiwin32|wmi|pyobjc|dmgbuild|opencv-python)([=<>!~]|$)' requirements.txt > /tmp/reqs-macos-x64.txt || true
             if [ -s /tmp/reqs-macos-x64.txt ]; then
-              arch -x86_64 pip install -r /tmp/reqs-macos-x64.txt || true
+              arch -x86_64 python -m pip install -r /tmp/reqs-macos-x64.txt || true
             fi
+          fi
+
+          # Ensure cryptography (and cffi) are strictly x86_64 binaries
+          arch -x86_64 python -m pip uninstall -y cryptography || true
+          arch -x86_64 python -m pip install --force-reinstall --no-cache-dir cryptography
+
+          RUST_SO=$(find .venv-x64 -name "_rust.abi3.so" | head -n 1 || true)
+          if [ -n "$RUST_SO" ]; then
+            echo "Checking arch for: $RUST_SO"
+            file "$RUST_SO"
+            lipo -archs "$RUST_SO"
           fi
 
       - name: Prepare macOS icon (.icns) from config/jarvis.ico
