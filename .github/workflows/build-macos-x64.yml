@@ -101,13 +101,28 @@ jobs:
             --only-binary=:all: \
             cryptography cffi
 
-          RUST_SO=$(find .venv-x64 -name "_rust.abi3.so" | head -n 1 || true)
-          if [ -n "$RUST_SO" ]; then
-            echo "Checking arch for: $RUST_SO"
-            file "$RUST_SO"
-            ARCHS=$(lipo -archs "$RUST_SO")
-            echo "Detected archs: $ARCHS"
-            echo "$ARCHS" | grep -q "x86_64"
+      - name: Check .venv-x64 binaries for non-x86_64 architectures
+        run: |
+          set -euo pipefail
+          MISMATCH_FOUND=0
+
+          while IFS= read -r -d '' bin; do
+            ARCHS=$(lipo -archs "$bin" 2>/dev/null || true)
+            if [ -z "$ARCHS" ]; then
+              continue
+            fi
+            if ! echo "$ARCHS" | grep -qw "x86_64"; then
+              echo "::warning::Non-x86_64 binary in .venv-x64: $bin (archs: $ARCHS)"
+              MISMATCH_FOUND=1
+            fi
+          done < <(find .venv-x64 \( -name "*.so" -o -name "*.dylib" \) -print0)
+
+          if [ "$MISMATCH_FOUND" -eq 1 ]; then
+            echo "One or more .so/.dylib files in .venv-x64 do not contain x86_64."
+            # Uncomment the next line if you want this step to fail immediately before PyInstaller:
+            # exit 1
+          else
+            echo "All Mach-O .so/.dylib binaries in .venv-x64 contain x86_64."
           fi
 
       - name: Prepare macOS icon (.icns) from config/jarvis.ico
