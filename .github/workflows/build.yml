@@ -1,4 +1,4 @@
-name: Build JARVIS Mark LVIII (Linux x64)
+name: Build JARVIS Mark LVIII (Linux x64 onedir)
 
 on:
   workflow_dispatch:
@@ -16,13 +16,21 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          lfs: true
 
       - name: Set up Python 3.11
         uses: actions/setup-python@v5
         with:
           python-version: "3.11"
 
-      - name: Install build dependencies
+      - name: Install Linux system libraries (PyQt6 / audio / OpenCV)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libportaudio2 libgl1 libglib2.0-0 libxkbcommon-x11-0
+
+      - name: Install Python dependencies
         run: |
           python -m pip install --upgrade pip
           pip install pyinstaller pillow
@@ -33,22 +41,56 @@ jobs:
       - name: Prepare Linux icon from config/jarvis.ico
         run: |
           mkdir -p build_assets
-          python -c "from PIL import Image; im = Image.open('config/jarvis.ico'); im.save('build_assets/jarvis.png')"
-
-      - name: Build binary with PyInstaller
-        run: |
-          ENTRY="agent.py"
-          if [ ! -f "$ENTRY" ]; then
-            ENTRY=$(find . -maxdepth 2 -name "agent.py" | head -n 1)
+          if [ -f "config/jarvis.ico" ]; then
+            python -c "from PIL import Image; im = Image.open('config/jarvis.ico'); im.save('build_assets/jarvis.png')"
           fi
-          pyinstaller --noconfirm --onefile \
-            --name "Jarvis_Setup_Mark_LVIII" \
-            --icon "build_assets/jarvis.png" \
-            "$ENTRY"
 
-      - name: Upload Linux x64 artifact
+      - name: Build onedir bundle with PyInstaller
+        run: |
+          ICON_ARGS=()
+          if [ -f "build_assets/jarvis.png" ]; then
+            ICON_ARGS+=(--icon "build_assets/jarvis.png")
+          fi
+
+          DATA_ARGS=()
+          for item in \
+            AGENTS.md LICENSE README.md SETUP.py \
+            file_generators.py specialists.py ui.py \
+            actions agents config core dashboard gui \
+            locales memory models plugins providers tools workspace
+          do
+            if [ -e "$item" ]; then
+              DATA_ARGS+=(--add-data "$item:$item")
+            fi
+          done
+
+          pyinstaller --noconfirm --onedir --windowed \
+            --name "JARVIS_Mark_LVIII" \
+            "${ICON_ARGS[@]}" \
+            "${DATA_ARGS[@]}" \
+            --hidden-import "file_generators" \
+            --hidden-import "specialists" \
+            --hidden-import "ui" \
+            --hidden-import "PyQt6" \
+            --hidden-import "sounddevice" \
+            --hidden-import "numpy" \
+            --hidden-import "google.genai" \
+            --hidden-import "PIL" \
+            --hidden-import "cv2" \
+            --hidden-import "mss" \
+            --hidden-import "psutil" \
+            --hidden-import "docx" \
+            --hidden-import "pptx" \
+            --hidden-import "openpyxl" \
+            --hidden-import "pandas" \
+            main.py
+
+      - name: Pack onedir folder for download
+        run: |
+          tar -czf JARVIS_Mark_LVIII-linux-x64-onedir.tar.gz -C dist JARVIS_Mark_LVIII
+
+      - name: Upload Linux x64 onedir artifact
         uses: actions/upload-artifact@v4
         with:
-          name: Jarvis_Setup_Mark_LVIII-linux-x64
-          path: dist/Jarvis_Setup_Mark_LVIII
-          if-no-files-other-than-artifact: true
+          name: JARVIS_Mark_LVIII-linux-x64-onedir
+          path: JARVIS_Mark_LVIII-linux-x64-onedir.tar.gz
