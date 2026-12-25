@@ -1,4 +1,4 @@
-name: Build JARVIS Mark LVIII (macOS arm64)
+name: Build JARVIS Mark LVIII (macOS arm64 All Versions)
 
 on:
   workflow_dispatch:
@@ -12,6 +12,9 @@ permissions:
 jobs:
   build-macos-arm64:
     runs-on: macos-14
+
+    env:
+      MACOSX_DEPLOYMENT_TARGET: "11.0"
 
     steps:
       - name: Checkout repository
@@ -31,7 +34,6 @@ jobs:
 
       - name: Install Python dependencies
         run: |
-          export MACOSX_DEPLOYMENT_TARGET="13.0"
           python -m pip install --upgrade pip
           pip install pyinstaller pillow \
             PyQt6 sounddevice numpy google-genai \
@@ -61,7 +63,6 @@ jobs:
 
       - name: Build .app bundle with PyInstaller (--onedir)
         run: |
-          export MACOSX_DEPLOYMENT_TARGET="13.0"
           ICON_ARGS=()
           if [ -f "build_assets/jarvis.icns" ]; then
             ICON_ARGS+=(--icon "build_assets/jarvis.icns")
@@ -101,6 +102,11 @@ jobs:
             --hidden-import "openpyxl" \
             --hidden-import "pandas" \
             main.py
+
+      - name: Verify bundle architecture and deployment target
+        run: |
+          lipo -archs "dist/JARVIS_Mark_LVIII.app/Contents/MacOS/JARVIS_Mark_LVIII" || true
+          otool -l "dist/JARVIS_Mark_LVIII.app/Contents/MacOS/JARVIS_Mark_LVIII" | grep -A 3 LC_BUILD_VERSION || true
 
       - name: Package .dmg installer image
         run: |
