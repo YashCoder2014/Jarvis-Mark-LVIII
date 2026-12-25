@@ -1,100 +1,43 @@
-name: Build JARVIS Mark LVIII (Linux x64 onedir)
-
-on:
-  workflow_dispatch:
-  push:
-    branches:
-      - main
-
-permissions:
-  contents: read
-
-jobs:
-  build-linux-x64:
-    runs-on: ubuntu-22.04
-
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-        with:
-          lfs: true
-
-      - name: Set up Python 3.11
-        uses: actions/setup-python@v5
-        with:
-          python-version: "3.11"
-
-      - name: Install Linux system libraries (PyQt6 / audio / OpenCV)
+      - name: Build AppImage from onedir bundle
         run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends \
-            libportaudio2 libgl1 libglib2.0-0 libxkbcommon-x11-0
+          APPDIR="JARVIS_Mark_LVIII.AppDir"
+          rm -rf "$APPDIR"
+          mkdir -p "$APPDIR/usr/bin"
 
-      - name: Install Python dependencies
-        run: |
-          python -m pip install --upgrade pip
-          pip install pyinstaller pillow \
-            PyQt6 sounddevice numpy google-genai \
-            opencv-python mss psutil python-docx \
-            python-pptx openpyxl pandas
-          if [ -f requirements.txt ]; then
-            grep -vE '^(pywin32|winshell|pypiwin32|wmi)([=<>!~]|$)' requirements.txt > /tmp/reqs-linux.txt || true
-            pip install -r /tmp/reqs-linux.txt || pip install --no-deps -r /tmp/reqs-linux.txt || true
-          fi
+          cp -r "dist/JARVIS_Mark_LVIII/." "$APPDIR/usr/bin/"
 
-      - name: Prepare Linux icon from config/jarvis.ico
-        run: |
-          mkdir -p build_assets
-          if [ -f "config/jarvis.ico" ]; then
-            python -c "from PIL import Image; im = Image.open('config/jarvis.ico'); im.save('build_assets/jarvis.png')"
-          fi
+          cat > "$APPDIR/AppRun" <<'EOF'
+          #!/usr/bin/env bash
+          HERE="$(dirname "$(readlink -f "${0}")")"
+          exec "$HERE/usr/bin/JARVIS_Mark_LVIII" "$@"
+          EOF
+          chmod +x "$APPDIR/AppRun"
 
-      - name: Build onedir bundle with PyInstaller
-        run: |
-          ICON_ARGS=()
+          cat > "$APPDIR/jarvis-mark-lviii.desktop" <<'EOF'
+          [Desktop Entry]
+          Type=Application
+          Name=JARVIS Mark LVIII
+          Exec=JARVIS_Mark_LVIII
+          Icon=jarvis
+          Categories=Utility;
+          EOF
+
           if [ -f "build_assets/jarvis.png" ]; then
-            ICON_ARGS+=(--icon "build_assets/jarvis.png")
+            cp "build_assets/jarvis.png" "$APPDIR/jarvis.png"
+            cp "build_assets/jarvis.png" "$APPDIR/.DirIcon"
+          else
+            touch "$APPDIR/jarvis.png"
           fi
 
-          DATA_ARGS=()
-          for item in \
-            AGENTS.md LICENSE README.md SETUP.py \
-            file_generators.py specialists.py ui.py \
-            actions agents config core dashboard gui \
-            locales memory models plugins providers tools workspace
-          do
-            if [ -e "$item" ]; then
-              DATA_ARGS+=(--add-data "$item:$item")
-            fi
-          done
+          curl -sSL -o /tmp/appimagetool \
+            "https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage"
+          chmod +x /tmp/appimagetool
 
-          pyinstaller --noconfirm --onedir --windowed \
-            --name "JARVIS_Mark_LVIII" \
-            "${ICON_ARGS[@]}" \
-            "${DATA_ARGS[@]}" \
-            --hidden-import "file_generators" \
-            --hidden-import "specialists" \
-            --hidden-import "ui" \
-            --hidden-import "PyQt6" \
-            --hidden-import "sounddevice" \
-            --hidden-import "numpy" \
-            --hidden-import "google.genai" \
-            --hidden-import "PIL" \
-            --hidden-import "cv2" \
-            --hidden-import "mss" \
-            --hidden-import "psutil" \
-            --hidden-import "docx" \
-            --hidden-import "pptx" \
-            --hidden-import "openpyxl" \
-            --hidden-import "pandas" \
-            main.py
+          ARCH=x86_64 /tmp/appimagetool --appimage-extract-and-run \
+            "$APPDIR" "JARVIS_Mark_LVIII-x86_64.AppImage"
 
-      - name: Pack onedir folder for download
-        run: |
-          tar -czf JARVIS_Mark_LVIII-linux-x64-onedir.tar.gz -C dist JARVIS_Mark_LVIII
-
-      - name: Upload Linux x64 onedir artifact
+      - name: Upload AppImage artifact
         uses: actions/upload-artifact@v4
         with:
-          name: JARVIS_Mark_LVIII-linux-x64-onedir
-          path: JARVIS_Mark_LVIII-linux-x64-onedir.tar.gz
+          name: JARVIS_Mark_LVIII-linux-x64-AppImage
+          path: JARVIS_Mark_LVIII-x86_64.AppImage
