@@ -31,6 +31,8 @@ jobs:
 
     env:
       MACOSX_DEPLOYMENT_TARGET: "11.0"
+      ARCHFLAGS: "-arch x86_64"
+      PIP_DISABLE_PIP_VERSION_CHECK: "1"
 
     steps:
       - name: Checkout repository
@@ -44,17 +46,17 @@ jobs:
           python-version: "3.11"
           architecture: "x64"
 
-      - name: Cache pip packages (x64 v3)
+      - name: Cache pip packages (x64 v4)
         uses: actions/cache@v4
         with:
           path: ~/Library/Caches/pip
-          key: macos-x64-pip-v3-${{ runner.os }}-${{ hashFiles('requirements.txt') }}
+          key: macos-x64-pip-v4-${{ runner.os }}-${{ hashFiles('requirements.txt') }}
           restore-keys: |
-            macos-x64-pip-v3-${{ runner.os }}-
+            macos-x64-pip-v4-${{ runner.os }}-
 
       - name: Install macOS system libraries (x86_64 Homebrew)
         run: |
-          set -e
+          set -euo pipefail
           if [ -x /usr/local/bin/brew ]; then
             arch -x86_64 /usr/local/bin/brew update || true
             arch -x86_64 /usr/local/bin/brew install portaudio || true
@@ -64,9 +66,12 @@ jobs:
 
       - name: Create isolated x64 virtual environment & install dependencies
         run: |
-          set -e
+          set -euo pipefail
           PY_BIN="$(which python3)"
-          echo "Using Python: $PY_BIN"
+          echo "Host arch: $(uname -m)"
+          echo "Python binary: $PY_BIN"
+          file "$PY_BIN" || true
+
           arch -x86_64 "$PY_BIN" -m venv .venv-x64
           source .venv-x64/bin/activate
 
@@ -119,15 +124,13 @@ jobs:
 
           if [ "$MISMATCH_FOUND" -eq 1 ]; then
             echo "One or more .so/.dylib files in .venv-x64 do not contain x86_64."
-            # Uncomment the next line if you want this step to fail immediately before PyInstaller:
-            # exit 1
           else
             echo "All Mach-O .so/.dylib binaries in .venv-x64 contain x86_64."
           fi
 
       - name: Prepare macOS icon (.icns) from config/jarvis.ico
         run: |
-          set -e
+          set -euo pipefail
           source .venv-x64/bin/activate
           mkdir -p build_assets/jarvis.iconset
           if [ -f "config/jarvis.ico" ]; then
@@ -144,12 +147,14 @@ jobs:
             iconutil -c icns build_assets/jarvis.iconset -o build_assets/jarvis.icns || true
           fi
 
-      - name: Build .app bundle with PyInstaller (--onedir)
+      - name: Build .app bundle with PyInstaller (--onedir, x86_64)
         env:
           PYTHONPATH: ${{ github.workspace }}/.venv-x64/lib/python3.11/site-packages
         run: |
-          set -e
+          set -euo pipefail
           source .venv-x64/bin/activate
+
+          rm -rf build dist JARVIS_Mark_LVIII.spec
 
           ICON_ARGS=()
           if [ -f "build_assets/jarvis.icns" ]; then
@@ -168,7 +173,7 @@ jobs:
             fi
           done
 
-          arch -x86_64 pyinstaller --noconfirm --onedir --windowed \
+          arch -x86_64 pyinstaller --noconfirm --clean --onedir --windowed \
             --target-arch "x86_64" \
             --osx-bundle-identifier "com.yashcoder2014.jarvis.marklviii" \
             --name "JARVIS_Mark_LVIII" \
@@ -193,14 +198,18 @@ jobs:
 
       - name: Verify bundle architecture, target, and size
         run: |
-          lipo -archs "dist/JARVIS_Mark_LVIII.app/Contents/MacOS/JARVIS_Mark_LVIII" || true
-          otool -l "dist/JARVIS_Mark_LVIII.app/Contents/MacOS/JARVIS_Mark_LVIII" | grep -A 3 LC_BUILD_VERSION || true
+          set -euo pipefail
+          EXE_PATH="dist/JARVIS_Mark_LVIII.app/Contents/MacOS/JARVIS_Mark_LVIII"
+          ARCHS=$(lipo -archs "$EXE_PATH")
+          echo "Bundle archs: $ARCHS"
+          echo "$ARCHS" | grep -qw "x86_64"
+          otool -l "$EXE_PATH" | grep -A 3 LC_BUILD_VERSION || true
           du -sh "dist/JARVIS_Mark_LVIII.app" || true
           du -sh "dist/JARVIS_Mark_LVIII.app/Contents/Frameworks"/* 2>/dev/null | sort -h | tail -n 20 || true
 
       - name: Package .dmg installer image
         run: |
-          set -e
+          set -euo pipefail
           mkdir -p dmg_staging
           cp -R "dist/JARVIS_Mark_LVIII.app" dmg_staging/
           ln -s /Applications dmg_staging/Applications
