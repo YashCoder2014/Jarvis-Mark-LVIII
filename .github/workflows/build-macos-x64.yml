@@ -46,13 +46,13 @@ jobs:
           python-version: "3.11"
           architecture: "x64"
 
-      - name: Cache pip packages (x64 v5)
+      - name: Cache pip packages (x64 v6)
         uses: actions/cache@v4
         with:
           path: ~/Library/Caches/pip
-          key: macos-x64-pip-v5-${{ runner.os }}-${{ hashFiles('requirements.txt') }}
+          key: macos-x64-pip-v6-${{ runner.os }}-${{ hashFiles('requirements.txt') }}
           restore-keys: |
-            macos-x64-pip-v5-${{ runner.os }}-
+            macos-x64-pip-v6-${{ runner.os }}-
 
       - name: Install macOS system libraries (x86_64 Homebrew)
         run: |
@@ -76,31 +76,40 @@ jobs:
           source .venv-x64/bin/activate
 
           arch -x86_64 python -m pip install --upgrade pip wheel setuptools
-          arch -x86_64 python -m pip install pyinstaller pillow \
+
+          # Install prebuilt x86_64 wheel for cffi & cryptography first (no Rust source build)
+          arch -x86_64 python -m pip install --no-cache-dir --only-binary=:all: cffi || true
+          CRYPTO_INSTALLED=0
+          for spec in "cryptography" "cryptography<51" "cryptography<46" "cryptography<44"; do
+            if arch -x86_64 python -m pip install --no-cache-dir --only-binary=:all: "$spec"; then
+              CRYPTO_INSTALLED=1
+              echo "Installed prebuilt wheel: $spec"
+              break
+            fi
+          done
+          if [ "$CRYPTO_INSTALLED" -ne 1 ]; then
+            echo "No prebuilt x86_64 wheel found for cryptography"
+            exit 1
+          fi
+
+          # Pin installed cryptography version so transitive deps cannot trigger a source build
+          CRYPTO_VER=$(arch -x86_64 python -c "import cryptography; print(cryptography.__version__)")
+          printf "cryptography==%s\n" "$CRYPTO_VER" > /tmp/constraints-x64.txt
+          export PIP_CONSTRAINT=/tmp/constraints-x64.txt
+
+          arch -x86_64 python -m pip install --no-cache-dir pyinstaller pillow \
             PyQt6 sounddevice numpy google-genai \
             mss psutil python-docx python-pptx openpyxl pandas
 
-          arch -x86_64 python -m pip install opencv-python || arch -x86_64 python -m pip install opencv-python-headless
+          arch -x86_64 python -m pip install --no-cache-dir opencv-python || \
+            arch -x86_64 python -m pip install --no-cache-dir opencv-python-headless
 
           if [ -f requirements.txt ]; then
             grep -vE '^(pywin32|winshell|pypiwin32|wmi|pyobjc|dmgbuild|opencv-python|cryptography|cffi)([=<>!~]|$)' requirements.txt > /tmp/reqs-macos-x64.txt || true
             if [ -s /tmp/reqs-macos-x64.txt ]; then
-              arch -x86_64 python -m pip install -r /tmp/reqs-macos-x64.txt || true
+              arch -x86_64 python -m pip install --no-cache-dir -r /tmp/reqs-macos-x64.txt || true
             fi
           fi
-
-          # Install prebuilt x86_64 wheels for cffi & cryptography (no Rust source build)
-          arch -x86_64 python -m pip uninstall -y cryptography cffi || true
-          arch -x86_64 python -m pip install --no-cache-dir --force-reinstall --only-binary=:all: \
-            cffi cryptography || \
-          arch -x86_64 python -m pip install --no-cache-dir --force-reinstall --only-binary=:all: \
-            --platform macosx_11_0_x86_64 \
-            --implementation cp \
-            --python-version 311 \
-            --abi abi3 \
-            cryptography || \
-          arch -x86_64 python -m pip install --no-cache-dir --force-reinstall --only-binary=:all: \
-            "cryptography<51"
 
       - name: Check .venv-x64 binaries for non-x86_64 architectures
         run: |
