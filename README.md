@@ -1,5 +1,5 @@
 # ⚙️ MARK LVIII (58)
-### The Ultimate Cross-Platform Personal AI Assistant — By YASHCODER2014
+### The Ultimate Cross-Platform Personal AI Assistant — By YASHCODERAI
 
 > 📺 **[Watch the full setup video on YouTube](https://www.youtube.com/watch?v=dCQqW8x5eUA&t=0s)**
 
